@@ -324,32 +324,11 @@ private extension FetchProvisioningProfilesOperation{
         if targetAppBundle.isAltStoreApp {
             verboseLog("[FetchProvisioningProfiles] Application groups before modifying for SideStore: \(applicationGroups)")
             
-            // Remove app groups that contain AltStore since they can be problematic (cause SideStore to expire early)
-            for (index, group) in applicationGroups.enumerated() {
-                if group.contains("AltStore") {
-                    verboseLog("[FetchProvisioningProfiles] Removing application group: \(group)")
-                    applicationGroups.remove(at: index)
-                }
-            }
-            
-            // Make sure we add .AltWidget for the widget
-            var altStoreAppGroupID = Bundle.baseAltStoreAppGroupID
-            for (_, group) in applicationGroups.enumerated() {
-                if group.contains("AltWidget") {
-                    altStoreAppGroupID += ".AltWidget"
-                    break
-                }
-            }
-            
-            // Potentially updating app groups for this specific AltStore.
-            // Find the (unique) AltStore app group, then replace it
-            // with the correct "base" app group ID.
-            // Otherwise, we may append a duplicate team identifier to the end.
-            if let index = applicationGroups.firstIndex(where: { $0.contains(Bundle.baseAltStoreAppGroupID) }) {
-                applicationGroups[index] = altStoreAppGroupID
-            } else {
-                applicationGroups.append(altStoreAppGroupID)
-            }
+            applicationGroups = StoreAppGroups.normalized(
+                applicationGroups,
+                baseGroup: Bundle.baseAltStoreAppGroupID,
+                teamID: team.identifier
+            )
         }
         verboseLog("[FetchProvisioningProfiles] Application groups: \(applicationGroups)")
         
