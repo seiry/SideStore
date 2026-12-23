@@ -538,7 +538,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.keepSideSignHeadersAfterLogout): true,
             #keyPath(UserDefaults.isBackgroundRefreshEnabled): true,
             #keyPath(UserDefaults.isBackgroundServiceEnabled): true,
-            #keyPath(UserDefaults.isBetaUpdatesEnabled): false,
+            #keyPath(UserDefaults.isBetaUpdatesEnabled): true,
             #keyPath(UserDefaults.permissionCheckingDisabled): true,
             #keyPath(UserDefaults.isBundleIDVerificationEnabled): true,
             #keyPath(UserDefaults.isiOSVersionVerificationEnabled): true,
