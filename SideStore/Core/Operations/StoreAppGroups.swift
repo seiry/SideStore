@@ -21,6 +21,11 @@ enum StoreAppGroups {
         return groups
     }
 
+    /// iOS stops launching an app once no installed profile covers every group in its signature.
+    static func firstMissing(from profileGroups: [String], signedGroups: [String]) -> String? {
+        signedGroups.first { !profileGroups.contains($0) }
+    }
+
     private static func removingTeamSuffix(from group: String, teamID: String) -> String {
         let suffix = "." + teamID
         return group.hasSuffix(suffix) ? String(group.dropLast(suffix.count)) : group

@@ -17,6 +17,7 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
     case unableToRespondSideJITDevice
     case unknownResult
 
+    case appGroupMissingFromProfile(name: String)
     case cacheClearError(errors: [String])
     case certificateExpired(appName: String)
     case certificateRevoked(appName: String)
@@ -63,6 +64,8 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .unknownResult:
             return "The operation returned an unknown result."
 
+        case .appGroupMissingFromProfile(let name):
+            return "The renewed provisioning profile does not include the app group “\(name)” that SideStore is signed with, so it was not installed. Reinstall SideStore to renew it."
         case .cacheClearError(let errors):
             return "An error occurred while clearing the cache: \(errors.joined(separator: "\n"))"
         case .certificateExpired(let appName):

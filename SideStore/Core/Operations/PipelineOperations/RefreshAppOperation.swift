@@ -28,6 +28,9 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         guard let appBundle = self.context.targetAppBundle else {
             throw OperationError.invalidParameters("RefreshAppOperation: context.targetAppBundle is nil")
         }
+        if appBundle.isAltStoreApp {
+            try self.requireSignedAppGroups(in: profiles)
+        }
         self.setProgress(10)
         
         if self.context.isCellularRefreshGroup {
@@ -67,6 +70,18 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         return installedApp
     }
     
+    private func requireSignedAppGroups(in profiles: [String: ALTProvisioningProfile]) throws {
+        guard let runningApp = ALTApplication(fileURL: Bundle.Info.activeBundleURL),
+              let signedGroups = runningApp.entitlements[ALTEntitlement.appGroups.rawValue] as? [String] else { return }
+
+        for profile in profiles.values {
+            let profileGroups = profile.entitlements[ALTEntitlement.appGroups.rawValue] as? [String] ?? []
+            if let missingGroup = StoreAppGroups.firstMissing(from: profileGroups, signedGroups: signedGroups) {
+                throw OperationError.appGroupMissingFromProfile(name: missingGroup)
+            }
+        }
+    }
+
     private func updateInstalledApp(for appBundle: ALTApplication, profiles: [String: ALTProvisioningProfile], in dbContext: NSManagedObjectContext) throws -> InstalledApp {
         self.setProgress(self.progress.completedUnitCount + 1)
         
