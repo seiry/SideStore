@@ -156,15 +156,27 @@ public actor AnisetteConfigManager {
     public func makeRequestHeaders() -> AnisetteRequestHeaders {
         let config = loadConfig()
         return AnisetteRequestHeaders().with {
-            $0.clientInfo = config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo
+            $0.clientInfo = Self.acceptedClientInfo(config.clientInfo)
             $0.userAgent  = config.userAgent.isEmpty ? AppConstants.Anisette.defaultUserAgent : config.userAgent
             if let customLU = config.customLocalUserID, !customLU.isEmpty { $0.localUserID = customLU }
             if let customDev = config.customDeviceID, !customDev.isEmpty { $0.deviceID = customDev }
             if let loc = config.customLocale, !loc.isEmpty { $0.locale = loc }
             if let tz = config.customTimeZone, !tz.isEmpty { $0.timeZone = tz }
-            if let serial = config.customSerialNumber, !serial.isEmpty { $0.serialNumber = serial }
+            $0.serialNumber = Self.acceptedSerialNumber(config.customSerialNumber)
             if let routing = config.customRoutingInfo, !routing.isEmpty { $0.routingInfo = routing }
         }
+    }
+
+    // Apple answers 503 to the "<macOS;" spelling that anisette servers return.
+    private static func acceptedClientInfo(_ clientInfo: String) -> String {
+        guard !clientInfo.isEmpty else { return AppConstants.Anisette.defaultClientInfo }
+        return clientInfo.replacingOccurrences(of: "<macOS;", with: "<Mac OS X;")
+    }
+
+    // Apple answers -29004 to "0", the serial number that anisette servers return.
+    private static func acceptedSerialNumber(_ serialNumber: String?) -> String {
+        let trimmed = serialNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ["", "0"].contains(trimmed) ? AppConstants.Anisette.defaultDeviceSerialNumber : trimmed
     }
 
     public func resolvedXcodeVersion() async -> String {
