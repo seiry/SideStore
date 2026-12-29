@@ -12,7 +12,9 @@ and the tests. The default branch is `LiveContainerSupport`, as upstream.
 |---|---|---|
 | Keep every declared app group on a refresh | `StoreAppGroups.swift` (new), `FetchProvisioningProfilesOperation.swift` | Upstream removes the groups that contain `AltStore`. See below |
 | Refuse a renewed profile that misses a signed group | `RefreshAppOperation.swift`, `OperationError.swift` | Such a profile installs without an error, and the app stops opening once the older profiles expire |
-| Anisette: use the new SideStore server, on-device anisette off | `AppConstants.swift`, `UserDefaults+AltStore.swift` | Defaults only, saved settings win |
+| Send the app identity headers when signing in | `Dependencies/SideSign`, now [seiry/SideSign](https://github.com/seiry/SideSign) | Apple rejects a sign-in without them. See below |
+| Anisette: use the jkcoxson server, on-device anisette off, serial number `C02000000000` | `AppConstants.swift`, `UserDefaults+AltStore.swift` | Defaults only, saved settings win |
+| Replace client values that Apple rejects | `AnisetteConfigManager.swift` | Anisette servers return them, and "Save as Overrides" stores them |
 | Beta updates on by default | `UserDefaults+AltStore.swift` | This fork publishes its builds on the `nightly` track |
 | Release script | `fork/` | Not present upstream |
 
@@ -29,6 +31,21 @@ older profile covers it, then iOS reports that it is no longer available. SideSt
 Upstream replaces its own base group with the clean name and removes the groups that contain `AltStore`, with the
 comment that they "cause SideStore to expire early". Any other extra group still hits the bug.
 `StoreAppGroups.normalized` strips the team ID from every group instead, so nothing has to be removed.
+
+## Signing in since December 2026
+
+Around 2026-12-25 Apple began to check the client identity in requests to `gsa.apple.com/grandslam/GsService2`.
+
+| Answer | Cause | Our handling |
+|---|---|---|
+| `-20970`, "account information was entered incorrectly" | `X-Apple-I-Client-Bundle-Id` and `X-Apple-Client-App-Name` are missing | SideSign sends both |
+| `-29004` | The serial number is `0` or empty | An empty or `0` value becomes `C02000000000` |
+| HTTP 503 | `X-MMe-Client-Info` says `<macOS;` | It is sent as `<Mac OS X;` |
+| HTTP 502 | The anisette server is down, not Apple | All servers run by SideStore were down on 2026-12-29, hence the new default |
+
+`main` of seiry/SideSign is upstream's 752d1ef plus the commit of
+[SideStore/SideSign#15](https://github.com/SideStore/SideSign/pull/15). Once upstream merges a fix, point the
+submodule in `.gitmodules` back to SideStore/SideSign.
 
 ## Release
 
@@ -47,6 +64,7 @@ git submodule update --init --recursive
 
 - The likely conflict is the `isAltStoreApp` block in `FetchProvisioningProfilesOperation.swift`. Keep the call to
   `StoreAppGroups.normalized` unless upstream now strips the team ID itself. In that case drop ours.
+- Keep `Dependencies/SideSign` on seiry/SideSign until upstream sends the identity headers itself.
 - If upstream moves the profile installation out of `RefreshAppOperation`, move `requireSignedAppGroups` with it.
 - Run "Refresh in the trigger state" from
   [TESTING.md](https://github.com/seiry/LiveContainer/blob/main/fork/TESTING.md) before a release.
