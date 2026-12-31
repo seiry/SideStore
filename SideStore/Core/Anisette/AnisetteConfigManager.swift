@@ -130,8 +130,10 @@ public actor AnisetteConfigManager {
             return config
         }()
 
-        let resolvedClientInfo   = (udClientInfo?.isEmpty == false ? udClientInfo : fileConfig?.clientInfo) ?? AppConstants.Anisette.defaultClientInfo
-        let resolvedUserAgent    = (udUserAgent?.isEmpty == false ? udUserAgent : fileConfig?.userAgent) ?? AppConstants.Anisette.defaultUserAgent
+        let signedInAs = signInClient ?? .currentMac
+        // Overrides saved before November 2026 can still hold the "<macOS;" spelling Apple now refuses.
+        let resolvedClientInfo   = SignInClient.normalize((udClientInfo?.isEmpty == false ? udClientInfo : fileConfig?.clientInfo) ?? signedInAs.clientInfo)
+        let resolvedUserAgent    = (udUserAgent?.isEmpty == false ? udUserAgent : fileConfig?.userAgent) ?? signedInAs.userAgent
         let resolvedDeviceID     = (udDeviceID?.isEmpty == false ? udDeviceID : fileConfig?.customDeviceID)
         let resolvedLocalUserID  = (udLocalUserID?.isEmpty == false ? udLocalUserID : fileConfig?.customLocalUserID)
         let resolvedLocale       = (udLocale?.isEmpty == false ? udLocale : fileConfig?.customLocale)
@@ -153,30 +155,51 @@ public actor AnisetteConfigManager {
         )
     }
 
+    /// The client the current identity signed in as, nil before the first sign-in.
+    public nonisolated var signInClient: SignInClient? {
+        get {
+            let ud = UserDefaults.standard
+            guard let info = ud.signInAnisetteClientInfo, !info.isEmpty,
+                  let agent = ud.signInAnisetteUserAgent, !agent.isEmpty else { return nil }
+            return SignInClient(clientInfo: info, userAgent: agent)
+        }
+        set {
+            UserDefaults.standard.signInAnisetteClientInfo = newValue?.clientInfo
+            UserDefaults.standard.signInAnisetteUserAgent = newValue?.userAgent
+        }
+    }
+
+    /// The client set by hand, nil when sign-in is free to choose one.
+    public func customClient() -> SignInClient? {
+        let config = loadConfig()
+        let client = SignInClient(clientInfo: config.clientInfo, userAgent: config.userAgent)
+        // The settings screen saves the values it was opened with, so an unchanged one is not a choice.
+        if client.clientInfo == SignInClient.currentMac.clientInfo || client.clientInfo == signInClient?.clientInfo {
+            return nil
+        }
+        return client
+    }
+
+    public func makeRequestHeaders(client: SignInClient) -> AnisetteRequestHeaders {
+        makeRequestHeaders().with {
+            $0.clientInfo = client.clientInfo
+            $0.userAgent = client.userAgent
+        }
+    }
+
     public func makeRequestHeaders() -> AnisetteRequestHeaders {
         let config = loadConfig()
         return AnisetteRequestHeaders().with {
-            $0.clientInfo = Self.acceptedClientInfo(config.clientInfo)
+            $0.clientInfo = config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo
             $0.userAgent  = config.userAgent.isEmpty ? AppConstants.Anisette.defaultUserAgent : config.userAgent
             if let customLU = config.customLocalUserID, !customLU.isEmpty { $0.localUserID = customLU }
             if let customDev = config.customDeviceID, !customDev.isEmpty { $0.deviceID = customDev }
             if let loc = config.customLocale, !loc.isEmpty { $0.locale = loc }
             if let tz = config.customTimeZone, !tz.isEmpty { $0.timeZone = tz }
-            $0.serialNumber = Self.acceptedSerialNumber(config.customSerialNumber)
+            // "Save as Overrides" stores the "0" of the server, and Apple refuses identities set up with it.
+            if let serial = config.customSerialNumber, !["", "0"].contains(serial) { $0.serialNumber = serial }
             if let routing = config.customRoutingInfo, !routing.isEmpty { $0.routingInfo = routing }
         }
-    }
-
-    // Apple answers 503 to the "<macOS;" spelling that anisette servers return.
-    private static func acceptedClientInfo(_ clientInfo: String) -> String {
-        guard !clientInfo.isEmpty else { return AppConstants.Anisette.defaultClientInfo }
-        return clientInfo.replacingOccurrences(of: "<macOS;", with: "<Mac OS X;")
-    }
-
-    // Apple answers -29004 to "0", the serial number that anisette servers return.
-    private static func acceptedSerialNumber(_ serialNumber: String?) -> String {
-        let trimmed = serialNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return ["", "0"].contains(trimmed) ? AppConstants.Anisette.defaultDeviceSerialNumber : trimmed
     }
 
     public func resolvedXcodeVersion() async -> String {
@@ -267,6 +290,7 @@ public actor AnisetteConfigManager {
         ud.customAnisetteXcodeVersion = nil
         ud.customAnisetteSerialNumber = nil
         ud.customAnisetteRoutingInfo  = nil
+        signInClient = nil
         deleteConfigFile()
 
         let config = AnisetteConfig(
